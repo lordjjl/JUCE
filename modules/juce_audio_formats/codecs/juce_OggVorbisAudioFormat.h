@@ -98,7 +98,27 @@ public:
 
     using AudioFormat::createWriterFor;
 
+    //==============================================================================
+    /** Chooses whether readers and writers created by this instance map between WAV/SMPTE
+        channel order and Vorbis stream order.
+
+        Vorbis I stores 3, 5, 6, 7 and 8 channel streams in an order that differs from WAV order
+        (for example 5.1 is L C R Ls Rs LFE). When enabled (the default), writers permute their
+        input from WAV order into Vorbis order, and readers apply the inverse so callers always see
+        WAV order; readers also report the matching layout from getChannelLayout() for those widths.
+        When disabled, the raw Vorbis stream order is read and written untouched.
+
+        Readers and writers capture the value when they are created; later changes do not
+        affect objects that already exist.
+    */
+    void setVorbisChannelOrderMapping (bool shouldMapToWavOrder) noexcept;
+
+    /** Returns the value set by setVorbisChannelOrderMapping(). The default is true. */
+    bool getVorbisChannelOrderMapping() const noexcept;
+
 private:
+    bool mapVorbisChannelOrder = true;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OggVorbisAudioFormat)
 };
 

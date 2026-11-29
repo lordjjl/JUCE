@@ -121,10 +121,54 @@ const char* const OggVorbisAudioFormat::id3trackNumber = "id3trackNumber";
 
 
 //==============================================================================
+// Vorbis I (section 4.3.9) stores 3, 5, 6, 7 and 8 channel streams in an order that differs from
+// WAV/SMPTE order. These tables depend on the channel count only. The write map feeds Vorbis slot k
+// from WAV channel map[k]; the read map is its exact inverse (WAV channel w is read from Vorbis
+// slot map[w]).
+static const int* getVorbisWriteMap (int numChannels) noexcept
+{
+    static constexpr int m3[] { 0, 2, 1 };
+    static constexpr int m5[] { 0, 2, 1, 3, 4 };
+    static constexpr int m6[] { 0, 2, 1, 4, 5, 3 };
+    static constexpr int m7[] { 0, 2, 1, 5, 6, 4, 3 };
+    static constexpr int m8[] { 0, 2, 1, 6, 7, 4, 5, 3 };
+
+    switch (numChannels)
+    {
+        case 3:  return m3;
+        case 5:  return m5;
+        case 6:  return m6;
+        case 7:  return m7;
+        case 8:  return m8;
+        default: return nullptr;
+    }
+}
+
+static const int* getVorbisReadMap (int numChannels) noexcept
+{
+    static constexpr int m3[] { 0, 2, 1 };
+    static constexpr int m5[] { 0, 2, 1, 3, 4 };
+    static constexpr int m6[] { 0, 2, 1, 5, 3, 4 };
+    static constexpr int m7[] { 0, 2, 1, 6, 5, 3, 4 };
+    static constexpr int m8[] { 0, 2, 1, 7, 5, 6, 3, 4 };
+
+    switch (numChannels)
+    {
+        case 3:  return m3;
+        case 5:  return m5;
+        case 6:  return m6;
+        case 7:  return m7;
+        case 8:  return m8;
+        default: return nullptr;
+    }
+}
+
+//==============================================================================
 class OggReader final : public AudioFormatReader
 {
 public:
-    OggReader (InputStream* inp)  : AudioFormatReader (inp, oggFormatName)
+    OggReader (InputStream* inp, bool shouldMapToWavOrder)
+        : AudioFormatReader (inp, oggFormatName), mapToWavOrder (shouldMapToWavOrder)
     {
         sampleRate = 0;
         usesFloatingPointData = true;
@@ -156,7 +200,36 @@ public:
             sampleRate = (double) info->rate;
 
             reservoir.setSize ((int) numChannels, (int) jmin (lengthInSamples, (int64) 4096));
+
+            if (mapToWavOrder)
+                readMap = getVorbisReadMap ((int) numChannels);
         }
+    }
+
+    AudioChannelSet getChannelLayout() override
+    {
+        using CS = AudioChannelSet;
+
+        if (mapToWavOrder && readMap != nullptr)
+        {
+            switch (numChannels)
+            {
+                case 3: return CS::channelSetWithChannels ({ CS::left, CS::right, CS::centre });
+                case 5: return CS::channelSetWithChannels ({ CS::left, CS::right, CS::centre,
+                                                             CS::leftSurround, CS::rightSurround });
+                case 6: return CS::channelSetWithChannels ({ CS::left, CS::right, CS::centre, CS::LFE,
+                                                             CS::leftSurround, CS::rightSurround });
+                case 7: return CS::channelSetWithChannels ({ CS::left, CS::right, CS::centre, CS::LFE,
+                                                             CS::centreSurround, CS::leftSurroundSide,
+                                                             CS::rightSurroundSide });
+                case 8: return CS::channelSetWithChannels ({ CS::left, CS::right, CS::centre, CS::LFE,
+                                                             CS::leftSurround, CS::rightSurround,
+                                                             CS::leftSurroundSide, CS::rightSurroundSide });
+                default: break;
+            }
+        }
+
+        return AudioFormatReader::getChannelLayout();
     }
 
     ~OggReader() override
@@ -211,7 +284,9 @@ public:
                 jassert (samps <= numToRead);
 
                 for (int i = jmin ((int) numChannels, reservoir.getNumChannels()); --i >= 0;)
-                    memcpy (reservoir.getWritePointer (i, offset), dataIn[i], (size_t) samps * sizeof (float));
+                    memcpy (reservoir.getWritePointer (i, offset),
+                            dataIn[readMap != nullptr ? readMap[i] : i],
+                            (size_t) samps * sizeof (float));
 
                 numToRead -= samps;
                 offset += samps;
@@ -269,6 +344,8 @@ private:
     OggVorbisNamespace::ov_callbacks callbacks;
     AudioBuffer<float> reservoir;
     Range<int64> bufferedRange;
+    bool mapToWavOrder = true;
+    const int* readMap = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OggReader)
 };
@@ -279,9 +356,12 @@ class OggWriter final : public AudioFormatWriter
 public:
     OggWriter (OutputStream* out, double rate,
                unsigned int numChans, unsigned int bitsPerSamp,
-               int qualityIndex, const StringPairArray& metadata)
+               int qualityIndex, const StringPairArray& metadata, bool shouldMapToVorbisOrder)
         : AudioFormatWriter (out, oggFormatName, rate, numChans, bitsPerSamp)
     {
+        if (shouldMapToVorbisOrder)
+            writeMap = getVorbisWriteMap ((int) numChans);
+
         vorbis_info_init (&vi);
 
         if (vorbis_encode_init_vbr (&vi, (int) numChans, (int) rate,
@@ -360,7 +440,7 @@ public:
                 {
                     if (auto* dst = vorbisBuffer[i])
                     {
-                        if (const int* src = samplesToWrite [i])
+                        if (const int* src = samplesToWrite [writeMap != nullptr ? writeMap[i] : i])
                         {
                             for (int j = 0; j < numSamples; ++j)
                                 dst[j] = (float) (src[j] * gain);
@@ -413,6 +493,7 @@ private:
     OggVorbisNamespace::vorbis_comment vc;
     OggVorbisNamespace::vorbis_dsp_state vd;
     OggVorbisNamespace::vorbis_block vb;
+    const int* writeMap = nullptr;
 
     void addMetadata (const StringPairArray& metadata, const char* name, const char* vorbisName)
     {
@@ -450,9 +531,19 @@ bool OggVorbisAudioFormat::canDoStereo()    { return true; }
 bool OggVorbisAudioFormat::canDoMono()      { return true; }
 bool OggVorbisAudioFormat::isCompressed()   { return true; }
 
+void OggVorbisAudioFormat::setVorbisChannelOrderMapping (bool shouldMapToWavOrder) noexcept
+{
+    mapVorbisChannelOrder = shouldMapToWavOrder;
+}
+
+bool OggVorbisAudioFormat::getVorbisChannelOrderMapping() const noexcept
+{
+    return mapVorbisChannelOrder;
+}
+
 AudioFormatReader* OggVorbisAudioFormat::createReaderFor (InputStream* in, bool deleteStreamIfOpeningFails)
 {
-    std::unique_ptr<OggReader> r (new OggReader (in));
+    std::unique_ptr<OggReader> r (new OggReader (in, mapVorbisChannelOrder));
 
     if (r->sampleRate > 0)
         return r.release();
@@ -477,7 +568,8 @@ std::unique_ptr<AudioFormatWriter> OggVorbisAudioFormat::createWriterFor (std::u
                                           (unsigned int) options.getNumChannels(),
                                           (unsigned int) options.getBitsPerSample(),
                                           options.getQualityOptionIndex(),
-                                          metadata);
+                                          metadata,
+                                          mapVorbisChannelOrder);
 
     if (! w->ok)
         return nullptr;
