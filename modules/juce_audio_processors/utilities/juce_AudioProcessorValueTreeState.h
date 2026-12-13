@@ -368,9 +368,12 @@ public:
     /** Removes a callback that was previously added with addParameterCallback(). */
     void removeParameterListener (StringRef parameterID, Listener* listener);
 
-    /** Pre-allocates every parameter's listener-call bookkeeping so that the first change
-        notification of each parameter does not allocate (useful when parameters may first
-        change on the audio thread). Nothing is notified and no parameter state changes.
+    /** Pre-allocates every parameter's listener-call iterator bookkeeping so that the first
+        change notification of each parameter does not allocate for that reason, at nesting
+        depth <= maxNestedCalls. Listener callbacks may still allocate and locks are still
+        taken. Nothing is notified and no parameter state changes.
+
+        Setup-time only: call it while the parameter table is stable (e.g. after construction).
 
         @param maxNestedCalls  1 covers plain notifications; 2 also covers a listener that
                                writes the same parameter from inside its callback.

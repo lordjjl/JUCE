@@ -98,16 +98,20 @@ public:
             jassertfalse; // Listeners can't be null pointers!
     }
 
-    /** Pre-allocates the storage used to track in-flight calls, so that the first calls made
-        on this list do not allocate. Each call (including a nested call made from inside a
-        listener callback) needs one slot, so pass the maximum nesting depth you expect.
+    /** Pre-allocates the storage used to track in-flight calls, so that the iterator bookkeeping
+        of the first calls on this list does not allocate. Each call (including a nested call
+        made from inside a listener callback) needs one slot, so pass the maximum nesting depth
+        you expect.
 
-        This does not notify anyone or change the listener set. It is not thread-safe with
-        respect to concurrent call(), so use it before the list is shared between threads.
+        This only covers that bookkeeping. Listener callbacks may still allocate, and locks are
+        still taken. It does not notify anyone or change the listener set. It takes the array's
+        lock, but it is intended as a setup-time call, made while the set of lists is stable.
     */
     void reserveCallDepth (size_t maxNestedCalls)
     {
         initialiseIfNeeded();
+
+        const ScopedLockType lock (listeners->getLock());
         iterators->reserve (maxNestedCalls);
     }
 
