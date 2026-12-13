@@ -368,6 +368,15 @@ public:
     /** Removes a callback that was previously added with addParameterCallback(). */
     void removeParameterListener (StringRef parameterID, Listener* listener);
 
+    /** Pre-allocates every parameter's listener-call bookkeeping so that the first change
+        notification of each parameter does not allocate (useful when parameters may first
+        change on the audio thread). Nothing is notified and no parameter state changes.
+
+        @param maxNestedCalls  1 covers plain notifications; 2 also covers a listener that
+                               writes the same parameter from inside its callback.
+    */
+    void reserveListenerCallDepth (int maxNestedCalls = 2);
+
     //==============================================================================
     /** Returns a Value object that can be used to control a particular parameter. */
     Value getParameterAsValue (StringRef parameterID) const;

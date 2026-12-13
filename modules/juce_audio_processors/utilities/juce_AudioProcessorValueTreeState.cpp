@@ -90,6 +90,7 @@ public:
 
     void addListener (Listener* l)      { listeners.add (l); }
     void removeListener (Listener* l)   { listeners.remove (l); }
+    void reserveCallDepth (size_t depth) { listeners.reserveCallDepth (depth); }
 
     RangedAudioParameter& getParameter()                { return parameter; }
     const RangedAudioParameter& getParameter() const    { return parameter; }
@@ -196,6 +197,12 @@ private:
         {
             const CriticalSection::ScopedLockType lock (mutex);
             listeners.remove (l);
+        }
+
+        void reserveCallDepth (size_t depth)
+        {
+            const CriticalSection::ScopedLockType lock (mutex);
+            listeners.reserveCallDepth (depth);
         }
 
     private:
@@ -333,6 +340,12 @@ RangedAudioParameter* AudioProcessorValueTreeState::createAndAddParameter (std::
 void AudioProcessorValueTreeState::addParameterAdapter (RangedAudioParameter& param)
 {
     adapterTable.emplace (param.paramID, std::make_unique<ParameterAdapter> (param));
+}
+
+void AudioProcessorValueTreeState::reserveListenerCallDepth (int maxNestedCalls)
+{
+    for (auto& entry : adapterTable)
+        entry.second->reserveCallDepth ((size_t) jmax (1, maxNestedCalls));
 }
 
 AudioProcessorValueTreeState::ParameterAdapter* AudioProcessorValueTreeState::getParameterAdapter (StringRef paramID) const
