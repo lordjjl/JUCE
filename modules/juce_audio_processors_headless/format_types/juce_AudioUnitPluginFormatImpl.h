@@ -1148,6 +1148,7 @@ public:
             explicit Extensions (const AudioUnitPluginInstanceHeadless* instanceIn) : instance (instanceIn) {}
 
             AudioUnit getAudioUnitHandle() const noexcept override   { return instance->audioUnit; }
+            bool isProcessingActive() const noexcept override        { return instance->prepared; }
 
             const AudioUnitPluginInstanceHeadless* instance = nullptr;
         };

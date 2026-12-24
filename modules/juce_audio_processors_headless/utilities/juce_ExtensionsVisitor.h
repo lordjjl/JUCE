@@ -78,6 +78,9 @@ struct AEffect;
 /** Defined when ExtensionsVisitor::VST3Client::getRestartFlagsInFlight() is available. */
 #define JUCE_VST3_CLIENT_HAS_RESTART_FLAGS_IN_FLIGHT 1
 
+/** Defined when ExtensionsVisitor::AudioUnitClient::isProcessingActive() is available. */
+#define JUCE_AUDIO_UNIT_CLIENT_HAS_PROCESSING_ACTIVE 1
+
 namespace juce
 {
 
@@ -133,6 +136,13 @@ struct ExtensionsVisitor
     {
         virtual ~AudioUnitClient() = default;
         virtual AudioUnit getAudioUnitHandle() const noexcept = 0;
+
+        /** Returns whether the wrapper successfully initialised the AudioUnit in prepareToPlay.
+            An AudioUnit that failed to start only produces silence. Query this via
+            AudioPluginInstance::getExtensions() after preparation, on the thread that called
+            prepareToPlay. The default returns true for clients that do not report their state.
+        */
+        virtual bool isProcessingActive() const noexcept { return true; }
     };
 
     /** Can be used to retrieve information about a VST that is wrapped by an AudioProcessor. */
