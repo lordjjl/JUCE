@@ -244,7 +244,7 @@ public:
     {
         sampleRate = info.sample_rate;
         bitsPerSample = info.bits_per_sample;
-        lengthInSamples = (unsigned int) info.total_samples;
+        lengthInSamples = (int64) info.total_samples;
         numChannels = info.channels;
 
         reservoir.setSize ((int) numChannels, 2 * (int) info.max_blocksize, false, false, true);

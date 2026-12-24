@@ -194,7 +194,7 @@ public:
             addMetadataItem (comment, "GENRE",       OggVorbisAudioFormat::id3genre);
             addMetadataItem (comment, "TRACKNUMBER", OggVorbisAudioFormat::id3trackNumber);
 
-            lengthInSamples = (uint32) ov_pcm_total (&ovFile, -1);
+            lengthInSamples = jmax ((int64) 0, (int64) ov_pcm_total (&ovFile, -1));
             numChannels = (unsigned int) info->channels;
             bitsPerSample = 16;
             sampleRate = (double) info->rate;
