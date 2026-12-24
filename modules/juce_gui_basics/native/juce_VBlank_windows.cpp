@@ -136,6 +136,11 @@ private:
             }
             else
             {
+                // The exit flag is checked here too: while WaitForVBlank() keeps failing (no attached display, a lost
+                // device) the branch above never runs, and the destructor waits for this thread without a time limit.
+                if ((state.load() & flagExit) != 0 || threadShouldExit())
+                    return;
+
                 sleep (1);
             }
         }
